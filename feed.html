@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+  <title>GCBC</title>
+
+  <link rel="stylesheet" href="style.css">
+
+  <link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+</head>
+
+<body>
+
+<div class="layout">
+
+  <!-- SIDEBAR -->
+
+  <div class="sidebar">
+
+    <h1 class="logo">GCBC</h1>
+
+    <div class="nav-links">
+
+      <button class="nav-btn">
+        <i class="bi bi-people"></i>
+        Connections
+      </button>
+
+      <button class="nav-btn">
+        <i class="bi bi-person-heart"></i>
+        Friends
+      </button>
+
+      <button class="nav-btn">
+        <i class="bi bi-person-circle"></i>
+        Profile
+      </button>
+
+      <button class="nav-btn">
+        <i class="bi bi-cup-hot"></i>
+        Buy Me A Coffee
+      </button>
+
+      <button class="nav-btn">
+        <i class="bi bi-gear"></i>
+        Settings
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- MAIN CONTENT -->
+
+  <div class="main-content">
+
+    <div class="navbar">
+
+      <h2>Welcome to GCBC</h2>
+
+      <button id="logoutBtn">
+        Logout
+      </button>
+
+    </div>
+
+
+    <!-- CREATE BLOG -->
+
+    <div class="create-blog">
+
+      <input
+        type="text"
+        id="blogTitle"
+        placeholder="Blog title..."
+      >
+
+      <textarea
+        id="blogContent"
+        placeholder="Write your thoughts..."
+      ></textarea>
+
+      <button id="publishBtn">
+        Publish Blog
+      </button>
+
+    </div>
+
+
+    <!-- BLOGS -->
+
+    <div id="blogs"></div>
+
+  </div>
+
+</div>
+
+
+<script type="module">
+
+import { auth, db } from './firebase.js';
+
+import {
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+
+import {
+  collection,
+  addDoc,
+  orderBy,
+  query,
+  onSnapshot,
+  doc,
+  getDoc,
+  updateDoc,
+  increment,
+  where
+} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+
+
+// AUTH CHECK
+
+onAuthStateChanged(auth, (user) => {
+
+  if (!user) {
+
+    window.location.href = "login.html";
+
+  }
+
+});
+
+
+// LOGOUT
+
+document.getElementById("logoutBtn")
+.addEventListener("click", async () => {
+
+  await signOut(auth);
+
+  window.location.href = "login.html";
+
+});
+
+
+// PUBLISH BLOG
+
+document.getElementById("publishBtn")
+.addEventListener("click", async () => {
+
+  const title =
+  document.getElementById("blogTitle").value;
+
+  const content =
+  document.getElementById("blogContent").value;
+
+  if (
+    title.trim() === "" ||
+    content.trim() === ""
+  ) return;
+
+  try {
+
+    const userRef =
+    doc(db, "users", auth.currentUser.uid);
+
+    const userSnap =
+    await getDoc(userRef);
+
+    const userData =
+    userSnap.data();
+
+    await addDoc(collection(db, "blogs"), {
+
+      title: title,
+      content: content,
+      author: userData.username,
+      userId: auth.currentUser.uid,
+      likes: 0,
+      timestamp: Date.now()
+
+    });
+
+    document.getElementById("blogTitle").value = "";
+    document.getElementById("blogContent").value = "";
+
+  } catch(error) {
+
+    alert(error.message);
+
+  }
+
+});
+
+
+// LOAD BLOGS
+
+function loadBlogs() {
+
+  const blogsDiv =
+  document.getElementById("blogs");
+
+  const q = query(
+    collection(db, "blogs"),
+    orderBy("timestamp", "desc")
+  );
+
+  onSnapshot(q, (snapshot) => {
+
+    blogsDiv.innerHTML = "";
+
+    snapshot.forEach((blogDoc) => {
+
+      const data = blogDoc.data();
+
+      blogsDiv.innerHTML += `
+
+        <div class="blog-card">
+
+          <h2>${data.title}</h2>
+
+          <p class="author">
+            By ${data.author}
+          </p>
+
+          <p class="content">
+            ${data.content}
+          </p>
+
+          <div class="blog-actions">
+
+            <button onclick="likeBlog('${blogDoc.id}')">
+              ❤️ ${data.likes}
+            </button>
+
+          </div>
+
+
+          <!-- CONVERSATION SECTION -->
+
+          <div class="conversation-box">
+
+            <input
+              type="text"
+              id="conversation-${blogDoc.id}"
+              placeholder="Start a conversation..."
+            >
+
+            <button
+              onclick="addConversation('${blogDoc.id}')">
+
+              Send
+
+            </button>
+
+            <button
+              class="toggle-btn"
+              onclick="toggleReplies('${blogDoc.id}', this)">
+
+              See Conversations
+
+            </button>
+
+            <div
+              class="conversations-wrapper"
+              id="wrapper-${blogDoc.id}">
+
+              <div id="conversations-${blogDoc.id}">
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      `;
+
+      loadConversations(blogDoc.id);
+
+    });
+
+  });
+
+}
+
+loadBlogs();
+
+
+// LIKE BLOG
+
+window.likeBlog = async function(blogId) {
+
+  try {
+
+    const blogRef =
+    doc(db, "blogs", blogId);
+
+    await updateDoc(blogRef, {
+
+      likes: increment(1)
+
+    });
+
+  } catch(error) {
+
+    alert(error.message);
+
+  }
+
+}
+
+
+// ADD CONVERSATION
+
+window.addConversation = async function(blogId) {
+
+  const input =
+  document.getElementById(`conversation-${blogId}`);
+
+  const text = input.value;
+
+  if (text.trim() === "") return;
+
+  try {
+
+    const userRef =
+    doc(db, "users", auth.currentUser.uid);
+
+    const userSnap =
+    await getDoc(userRef);
+
+    const userData =
+    userSnap.data();
+
+    await addDoc(collection(db, "conversations"), {
+
+      blogId: blogId,
+      text: text,
+      user: userData.username,
+      userId: auth.currentUser.uid,
+      timestamp: Date.now()
+
+    });
+
+    input.value = "";
+
+  } catch(error) {
+
+    alert(error.message);
+
+  }
+
+}
+
+
+// LOAD CONVERSATIONS
+
+function loadConversations(blogId) {
+
+  const conversationsDiv =
+  document.getElementById(`conversations-${blogId}`);
+
+  const q = query(
+    collection(db, "conversations"),
+    where("blogId", "==", blogId)
+  );
+
+  onSnapshot(q, (snapshot) => {
+
+    conversationsDiv.innerHTML = "";
+
+    snapshot.forEach((conversationDoc) => {
+
+      const data = conversationDoc.data();
+
+      conversationsDiv.innerHTML += `
+
+        <div class="conversation-message">
+
+          <div class="reply-header">
+
+            <b>${data.user}</b>
+
+            <span class="reply-time">
+              discussion
+            </span>
+
+          </div>
+
+          <p>${data.text}</p>
+
+        </div>
+
+      `;
+
+    });
+
+  });
+
+}
+
+
+// TOGGLE REPLIES
+
+window.toggleReplies = function(blogId, button) {
+
+  const wrapper =
+  document.getElementById(`wrapper-${blogId}`);
+
+  wrapper.classList.toggle("expanded");
+
+  if (
+    wrapper.classList.contains("expanded")
+  ) {
+
+    button.innerText =
+    "Hide Conversations";
+
+  } else {
+
+    button.innerText =
+    "See Conversations";
+
+  }
+
+}
+
+</script>
+
+</body>
+</html>

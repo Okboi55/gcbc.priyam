@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Nohata Connect - Signup</title>
+  <link rel="stylesheet" href="login-singin-page.css">
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Create Account</h1>
+
+<input type="text" id="username" placeholder="Username">
+
+<input type="email" id="email" placeholder="Email">
+
+<input type="password" id="password" placeholder="Password">
+
+<button id="signupBtn">Signup</button>
+
+<p>
+Already have an account?
+<a href="login.html">Login</a>
+</p>
+
+</div>
+
+<script type="module">
+
+import { auth, db } from './firebase.js';
+
+import {
+createUserWithEmailAndPassword
+} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import {
+  doc,
+  setDoc
+} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+
+const signupBtn = document.getElementById("signupBtn");
+
+signupBtn.addEventListener("click", async () => {
+
+const email = document.getElementById("email").value;
+
+const password = document.getElementById("password").value;
+
+try {
+
+const userCredential =
+await createUserWithEmailAndPassword(
+  auth,
+  email,
+  password
+);
+
+const user = userCredential.user;
+
+const username =
+document.getElementById("username").value;
+
+
+// Save user profile in Firestore
+await setDoc(doc(db, "users", user.uid), {
+
+  username: username,
+  email: email,
+  bio: "",
+  joined: Date.now()
+
+});
+
+alert("Account created successfully!");
+
+window.location.href = "login.html";
+
+} catch(error) {
+
+alert(error.message);
+
+}
+
+});
+
+</script>
+
+</body>
+</html>
